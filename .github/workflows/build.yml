@@ -1,0 +1,50 @@
+name: Build IPA
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (without code signing)
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project DGTUSchedule.xcodeproj \
+            -scheme DGTUSchedule \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:" build.log | head -40 || true
+
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/DGTUSchedule.app Payload/
+          zip -qr DGTUSchedule.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: DGTUSchedule-ipa
+          path: DGTUSchedule.ipa
